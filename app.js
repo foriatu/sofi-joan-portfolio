@@ -154,8 +154,28 @@ const P = [
     sheet: [['Proyecto', 'Pegatinas FSTVL B'], ['Copy & curation', 'Sofia Escardíbul'], ['Diseño', 'Joan Pintos'], ['Estado', 'Extraoficial (shhh)']]
   }
 ];
-P.forEach((p, i) => { p.n = i + 1; p.imgs = p.ratios.map((r, k) => ({ src: `${IMG}${p.id}-${String(k + 1).padStart(2, '0')}.jpg`, r })); });
+/* videos from the deck (assets/video) — v: [file, ratio, label] */
+const VID = 'assets/video/';
+const VIDEOS = {
+  lidl: [['lidl-spot-1', 16 / 9, 'Spot TV'], ['lidl-spot-2', 16 / 9, 'Spot TV — Lidl Plus']],
+  balco: [['balco-film', 16 / 9, 'Film — Amb molt de gust']],
+  desfirmaos: [['desfirmaos-calle', 9 / 16, 'Reel'], ['desfirmaos-klub', 9 / 16, 'Desfirmaos Klub'], ['desfirmaos-tiktok', 9 / 16, 'TikTok']]
+};
+P.forEach((p, i) => {
+  p.n = i + 1;
+  p.imgs = p.ratios.map((r, k) => ({ src: `${IMG}${p.id}-${String(k + 1).padStart(2, '0')}.jpg`, r }));
+  p.videos = (VIDEOS[p.id] || []).map(([f, r, label]) => ({ src: `${VID}${f}.mp4`, poster: `${VID}${f}.jpg`, r, label }));
+});
 const img = (p) => p.imgs[p.card - 1].src;
+const loopVid = (v, cls = '', poster) => `<video class="${cls}" src="${v.src}" poster="${poster || v.poster}" muted loop playsinline preload="none" data-autoplay></video>`;
+
+/* autoplay videos only while visible */
+const vio = new IntersectionObserver(es => es.forEach(e => {
+  const v = e.target;
+  if (e.isIntersecting) { if (v.preload === 'none') v.preload = 'auto'; v.play().catch(() => {}); }
+  else v.pause();
+}), { threshold: .15 });
+const watchVideos = root => root.querySelectorAll('video[data-autoplay]').forEach(v => vio.observe(v));
 const pad = (n) => String(n).padStart(2, '0');
 
 /* ---------- build cards + tabs ---------- */
@@ -168,7 +188,7 @@ function cardHTML(p) {
   const src = img(p);
   return `
   <article class="card" id="p-${p.id}" data-id="${p.id}" data-cursor="Ver" tabindex="0" role="button" aria-label="Ver proyecto ${p.title}">
-    <div class="card__media"><img src="${src}" alt="${p.title} — ${p.campaign.replace(/[“”"]/g,'')}"><span class="chip">${p.chip}</span></div>
+    <div class="card__media"><img src="${src}" alt="${p.title} — ${p.campaign.replace(/[“”"]/g,'')}">${p.videos.length ? loopVid(p.videos[0], 'card__video', src) + '<span class="card__play mono">▶ Vídeo</span>' : ''}<span class="chip">${p.chip}</span></div>
     <div class="card__panel">
       <img class="card__blur" src="${src}" alt="" aria-hidden="true">
       <div class="card__top">
@@ -246,6 +266,7 @@ let cardTriggers = [];
 function renderWork(animate = true) {
   const list = P.filter(p => p.group === filter);
   cardsEl.innerHTML = list.map(cardHTML).join('');
+  watchVideos(cardsEl);
   track.innerHTML = list.map(p => `<a class="tab" href="#p-${p.id}" data-id="${p.id}">${p.tab}<b>${pad(p.n)}</b></a>`).join('');
   document.querySelector('.work__title-in').textContent = filter === 'agency' ? 'Agency Work' : 'Music Work';
   document.querySelector('.work__count').textContent = pad(list.length);
@@ -450,7 +471,7 @@ function projectHTML(p) {
   const fun = p.funfact ? `<p class="p-funfact">${p.funfact}</p>` : '';
   return `
   <section class="p-hero">
-    <img class="p-hero__img" src="${img(p)}" alt="">
+    <img class="p-hero__img" src="${img(p)}" alt="">${p.videos.length && p.videos[0].r > 1 ? loopVid(p.videos[0], 'p-hero__vid', img(p)) : ''}
     <div class="p-hero__txt">
       <h2 class="p-hero__title">${p.title}</h2>
       <p class="p-hero__meta mono"><b>${p.campaign}</b><br>${p.line4}<br>${p.chip}</p>
@@ -462,6 +483,7 @@ function projectHTML(p) {
     <div class="p-sheet"><h4>Ficha</h4><dl>${sheet}</dl></div>
     ${stats}${quotes}${extra}${fun}
   </section>
+  ${p.videos.length ? `<section class="p-films ${p.videos[0].r < 1 ? 'is-vertical' : ''}"><h4 class="mono">${p.videos.length > 1 ? 'Vídeos' : 'Vídeo'} — ${pad(p.videos.length)}</h4><div class="p-films__grid">${p.videos.map(v => `<figure class="p-film"><video src="${v.src}" poster="${v.poster}" muted loop playsinline preload="none" data-autoplay></video><button class="p-film__sound mono" aria-label="Activar sonido">♪ Sonido off</button><figcaption class="mono">${v.label}</figcaption></figure>`).join('')}</div></section>` : ''}
   <section class="p-gallery">${galleryHTML(p)}</section>
   <a class="p-next" href="#p-${next.id}" data-next="${next.id}" data-cursor="Siguiente">
     <span class="mono">Siguiente proyecto — ${pad(next.n)}</span>
@@ -475,6 +497,7 @@ function openProject(id, fromCard) {
   lastFocus = document.activeElement;
   openId = id;
   ovIn.innerHTML = projectHTML(p);
+  watchVideos(ovIn);
   ov.scrollTop = 0;
   ov.classList.add('is-open'); ov.setAttribute('aria-hidden', 'false');
   lenis && lenis.stop();
@@ -508,6 +531,7 @@ function afterOpen() {
   if (REDUCED) return;
   const st = (el) => { const t = gsap.from(el, { y: 40, opacity: 0, duration: 1.2, ease: 'expo.out', scrollTrigger: { trigger: el, scroller: ov, start: 'top 90%' } }); ovTriggers.push(t.scrollTrigger); };
   ov.querySelectorAll('.p-lede, .p-info, .p-sheet, .p-stats, .p-extra, .p-funfact, .p-quote').forEach(st);
+  ov.querySelectorAll('.p-film').forEach(st);
   ov.querySelectorAll('.p-gallery figure').forEach(f => {
     const t = gsap.timeline({ scrollTrigger: { trigger: f, scroller: ov, start: 'top 92%' } });
     t.from(f, { clipPath: 'inset(100% 0 0 0)', duration: 1.3, ease: 'expo.inOut' }).to(f.querySelector('img'), { scale: 1, duration: 1.8, ease: 'expo.out' }, .2);
@@ -523,6 +547,7 @@ function closeProject() {
   const id = openId; openId = null;
   const done = () => {
     ovTriggers.forEach(t => t.kill()); ovTriggers = [];
+    ovIn.querySelectorAll('video').forEach(v => { vio.unobserve(v); v.pause(); v.removeAttribute('src'); v.load(); });
     ov.classList.remove('is-open'); ov.setAttribute('aria-hidden', 'true'); ovIn.innerHTML = '';
     document.documentElement.style.overflow = '';
     lenis && lenis.start();
@@ -533,6 +558,15 @@ function closeProject() {
   gsap.to(ov, { clipPath: 'inset(0 0 100% 0)', duration: .9, ease: 'expo.inOut', onComplete: done });
 }
 ov.querySelector('.project__close').addEventListener('click', closeProject);
+ov.addEventListener('click', e => {
+  const btn = e.target.closest('.p-film__sound') || (e.target.closest('.p-film video') && e.target.closest('.p-film').querySelector('.p-film__sound'));
+  if (!btn) return;
+  const v = btn.closest('.p-film').querySelector('video');
+  const on = v.muted;
+  ov.querySelectorAll('video').forEach(o => { o.muted = true; });
+  ov.querySelectorAll('.p-film__sound').forEach(b => { b.textContent = '♪ Sonido off'; b.classList.remove('is-on'); });
+  if (on) { v.muted = false; v.currentTime = 0; v.play().catch(() => {}); btn.textContent = '♪ Sonido on'; btn.classList.add('is-on'); }
+});
 addEventListener('keydown', e => { if (e.key === 'Escape' && openId) closeProject(); });
 ov.addEventListener('click', e => {
   const n = e.target.closest('[data-next]'); if (!n) return;
